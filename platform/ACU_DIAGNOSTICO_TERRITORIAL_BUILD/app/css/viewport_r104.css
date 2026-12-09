@@ -1,0 +1,131 @@
+@media screen {
+  body.r71-panorama[data-active-module="panorama"] #territory-numbers-panel {
+    scroll-margin-block-start: 82px;
+  }
+
+  #r102-compare-map {
+    min-height: max(320px, 64vh);
+    min-height: max(320px, 64dvh);
+  }
+}
+
+@media screen and (max-width: 900px) {
+  body.r71-panorama[data-active-module="panorama"] #territory-numbers-panel {
+    scroll-margin-block-start: 146px;
+  }
+}
+
+@media screen and (min-width: 761px) {
+  body.r71-panorama[data-active-module="panorama"] #main {
+    --r104-map-margin: 16px;
+    padding-block-end: var(--r104-map-margin);
+  }
+
+  body.r71-panorama[data-active-module="panorama"] .cartography-grid.r92-map-layout {
+    --r104-map-row: max(320px, calc(var(--r104-map-space, 68vh) - var(--r104-map-margin)));
+    grid-template-rows: var(--r104-map-row);
+  }
+
+  body.r71-panorama[data-active-module="panorama"] .cartography-grid.r92-map-layout.r71-sheet-open {
+    grid-template-rows: var(--r104-map-row) auto;
+  }
+
+  body.r71-panorama[data-active-module="panorama"] .r92-map-layout > .map-panel {
+    min-height: 0 !important;
+  }
+
+  body.r71-panorama[data-active-module="panorama"] .r92-map-layout > .r92-map-rail {
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .r92-map-rail:focus-visible {
+    outline: 2px solid #0b5965;
+    outline-offset: -3px;
+  }
+}
+
+.r104-overview {
+  margin-block-end: 16px;
+  padding: clamp(14px, 2vw, 24px);
+  min-width: 0;
+}
+
+.r104-overview h2,
+.r104-overview h3,
+.r104-overview h4 {
+  color: #103e54;
+  margin: 0;
+}
+
+.r104-overview h4 {
+  margin-block-start: 14px;
+  font-size: .94rem;
+}
+
+.r104-overview-group {
+  margin: 16px 0 0;
+  padding: 14px 0 0;
+  border-block-start: 1px solid #dce8ef;
+}
+
+.r104-overview-group > p {
+  margin: 4px 0 8px;
+  color: #435e70;
+}
+
+.r104-indicator-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 8px;
+  margin: 8px 0 0;
+}
+
+.r104-overview-totals {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+
+.r104-overview-ages {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+}
+
+.r104-indicator-grid > div {
+  min-width: 0;
+  padding: .65rem .75rem;
+  border: 1px solid #d8e6ec;
+  border-radius: .55rem;
+  background: #f3f8fa;
+}
+
+.r104-indicator-grid dd {
+  margin: .2rem 0 0;
+}
+
+.r104-indicator-grid strong {
+  color: #0a485c;
+  font-size: clamp(1.12rem, 2vw, 1.48rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.r104-indicator-grid small {
+  display: block;
+  color: #435e70;
+}
+
+.r104-missing {
+  color: #435e70;
+  font-size: .87rem;
+  font-weight: 600;
+}
+
+.r104-overview [data-r104-fcu] > button {
+  margin-block-start: 12px;
+}
+
+@media screen and (max-width: 760px) {
+  body.r71-panorama[data-active-module="panorama"] .r92-map-layout > .map-panel > #map {
+    height: max(300px, 52vh) !important;
+    height: max(300px, 52svh) !important;
+    min-height: 0 !important;
+  }
+}

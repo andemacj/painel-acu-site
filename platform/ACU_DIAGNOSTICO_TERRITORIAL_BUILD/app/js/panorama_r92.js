@@ -12,6 +12,35 @@
   heading.className = 'r92-panorama-heading';
   filters.before(heading);
 
+  const desktop = window.matchMedia('(min-width: 761px)');
+  let mapGrid = null;
+  let periodControls = null;
+  let resizeFrame = 0;
+
+  function fitMapRow() {
+    if (!desktop.matches || !mapGrid?.isConnected) return;
+    // Document coordinates keep the row stable while the page is scrolled.
+    const top = mapGrid.getBoundingClientRect().top + window.scrollY;
+    const remaining = Math.max(0, Math.round(document.documentElement.clientHeight - top));
+    const height = remaining + 'px';
+    if (mapGrid.style.getPropertyValue('--r104-map-space') !== height) {
+      mapGrid.style.setProperty('--r104-map-space', height);
+    }
+  }
+
+  function scheduleFit() {
+    if (resizeFrame) return;
+    resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = 0;
+      fitMapRow();
+    });
+  }
+
+  const headerResize = new ResizeObserver(scheduleFit);
+  [document.querySelector('.topbar'), heading, filters, document.querySelector('#r76-data-situation')]
+    .filter(Boolean).forEach(element => headerResize.observe(element));
+  window.addEventListener('resize', scheduleFit, {passive: true});
+
   function syncTerritory() {
     const label = heading.querySelector('.module-head p');
     if (!label || !city?.textContent || !territory?.textContent) return;
@@ -22,8 +51,18 @@
   function layout() {
     const grid = view.querySelector(':scope > .cartography-grid');
     if (document.body.dataset.activeModule !== 'panorama' || !grid) {
+      if (periodControls) headerResize.unobserve(periodControls);
+      periodControls = null;
+      mapGrid = null;
       heading.replaceChildren();
       return;
+    }
+    mapGrid = grid;
+    const nextPeriodControls = document.querySelector('#violence-context-slot');
+    if (periodControls !== nextPeriodControls) {
+      if (periodControls) headerResize.unobserve(periodControls);
+      periodControls = nextPeriodControls;
+      if (periodControls) headerResize.observe(periodControls);
     }
 
     const header = view.querySelector(':scope > .module-head');
@@ -37,7 +76,9 @@
       if (!legend) return;
       rail = document.createElement('section');
       rail.className = 'r92-map-rail';
+      rail.dataset.r102MapLegend = '';
       rail.setAttribute('aria-label', 'Legenda e informações do mapa');
+      rail.tabIndex = 0;
       mapPanel.after(rail);
       rail.append(legend);
       grid.classList.add('r92-map-layout');
@@ -55,6 +96,7 @@
       status.append(details);
       rail.append(status);
     }
+    fitMapRow();
   }
 
   // O mapa é montado num frame posterior ao render do módulo. A legenda já

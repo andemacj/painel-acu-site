@@ -1,0 +1,1 @@
+window.ACU_R95_VERSION={"revision": "R101", "base_commit": "bc66838ff27aab7aeebc7033c0a7d3506c2141cc", "data_snapshot_id": "R101:2eaff9a55ce1af1e35f6ba7692bd20e6d39eeebaa3ef903fb5f039c7bdfd9972", "protocol_sha256": "325de57cf7e1f15861bda51666a4cf461d68ef73b611b9bc2b6a1f36c010116b", "publication": "NOT_EXECUTED", "pense_edition": "20260525", "pense_reference_year": 2024};

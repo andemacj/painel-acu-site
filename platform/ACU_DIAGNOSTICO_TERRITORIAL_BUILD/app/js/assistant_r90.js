@@ -9,6 +9,11 @@
  const migrate=x=>x==='context'?'education':tabs.some(t=>t[0]===x)?x:'overview';
  let tab=migrate(hashTab()),owner=null,sequence=0,navigation=null;
  const units={population:'População e adolescência',literacy:'Alfabetização e educação territorial',housing:'Condições domiciliares · Censo',violence:'Violência e proteção no território',environment:'Entorno urbano · Censo',diversity:'Cor ou raça e populações específicas',income:'Renda e condições socioeconômicas',health:'Saúde e registros territoriais'};
+ const overviewTotals=[['demo_population_total_n','População residente total'],['demo_age_0_19_n','Pessoas de 0 a 19 anos']];
+ const overviewBands=[['demo_age_0_4_n','0 a 4 anos'],['demo_age_5_9_n','5 a 9 anos'],['demo_age_10_14_n','10 a 14 anos'],['demo_age_15_19_n','15 a 19 anos']];
+ const overviewAdolescents=['demo_age_10_19_n','10 a 19 anos'];
+ const overviewYouth=['demo_age_15_29_n','Pessoas de 15 a 29 anos'];
+ const overviewCommunities=[['population_n','Moradores em favelas e comunidades urbanas'],['age_0_19_n','Moradores de 0 a 19 anos'],['population_pct','Parcela da população municipal']];
  function family(r){const t=fold(r.theme+' '+r.label),id=r.indicator_id;
   if(/alfabet|literate/.test(t+' '+id))return 'literacy';
   if(/violenc|segup|fogo.cruzado|sinan|crime|homic/.test(t+' '+id))return 'violence';
@@ -91,7 +96,7 @@
  }
  function sources(o,r){const index=o.r89References;if(!index)return '';return [...new Set((r.source_ids||[]).map(id=>index.aliases.get(id)).filter(Boolean))].map(n=>'<a data-r89-source="'+n+'" href="#r89-source-'+tab+'-'+n+'">['+n+']</a>').join(' · ')||'Fonte e linhagem preservadas no catálogo do indicador.';}
  function scopeRows(o,id){
-  const keys=new Set((o.syntheses?.[id]?.claims||[]).map(c=>c.key));let rows=id==='program'?o.program:id==='child-context'?[...o.pnad,...o.poverty94.rows]:id==='territory'?[...(o.isMunicipality?[]:o.territory),...o.fcu96]:id==='education'?o.context.filter(r=>['abandonment','distortion','ideb','pense'].includes(r.family)):id==='violence'?[...o.violence.filter(r=>['violence_child','violence_recent'].includes(r.family)),...o.violence94.rows]:o.territory.filter(r=>['demo_population_total_n','demo_age_0_19_n','lit_15_plus_literate_n'].includes(r.indicator_id)).slice(0,3);
+  const keys=new Set((o.syntheses?.[id]?.claims||[]).map(c=>c.key));let rows=id==='program'?o.program:id==='child-context'?[...o.pnad,...o.poverty94.rows]:id==='territory'?[...(o.isMunicipality?[]:o.territory),...o.fcu96]:id==='education'?o.context.filter(r=>['abandonment','distortion','ideb','pense'].includes(r.family)):id==='violence'?[...o.violence.filter(r=>['violence_child','violence_recent'].includes(r.family)),...o.violence94.rows]:overviewRows(o);
   return [...new Map([...rows,...o.all.filter(r=>keys.has(r.key))].map(r=>[r.key,r])).values()];
  }
  function scopeId(o,r,id){return 'r89-evidence-'+encodeURIComponent(o.cfg.city+'|'+o.cfg.geography.id+'|'+id+'|'+r.key);}
@@ -136,14 +141,61 @@
  }
  function violence(o){const c=o.d.city,col=[['municipality',c.name+' · capital'],['state',(c.state_name||c.state)+' · UF'],['brazil','Brasil']];return '<p class="r85-note">Fórum Brasileiro de Segurança Pública · Anuário 2026. Organização independente que consolida registros de órgãos oficiais. As tabelas abaixo cobrem UF/Brasil; a coluna da capital permanece sem valor.</p>'+o.violence.map(r=>group(o,r.title,[r],col)).join('')+ACU_R94_COMPARISONS.wrap(group(o,'Violência na Amazônia Legal · 0 a 19 anos',o.violence94.rows,o.violence94.cols,'Taxas e registros de 2023 · UNICEF e FBSP',ACU_R94_COMPARISONS.violenceIntro(o.violence94,o.cfg.city)),'violence')+(o.territory.some(r=>r.group==='violence')?'<button class="r85-quiet" data-r85-go="territory">Ver registros do território e seus recortes próprios</button>':'')+'<p class="r85-note">Estupro e estupro de vulnerável não abrangem toda violência sexual. Registros policiais não medem prevalência real. O total MVI publicado evita dupla contagem. Os dados 0–17 não formam série com os 0–19 programáticos.</p><button class="r85-quiet" data-r85-go="education">Vivências entre escolares · PeNSE</button><button class="r85-quiet" data-r85-go="program">Monitoramento programático · SINAN e MVI 0–19</button>';}
  function child(o){const c=ACU_R84_CONTEXT_DATA.cities.find(c=>c.city_id===o.cfg.city);return group(o,'Infância e adolescência · PNAD Contínua',o.pnad,[['municipality',c.city_name+' · capital'],['state',c.state_name+' · UF'],['region',regionLabel(o)],['brazil','Brasil']],'Infância e adolescência · percentuais','<p class="r85-note">Traço na capital: resultado não publicável; o valor estadual permanece na coluna da UF. '+'A região corresponde à UF da capital. '+'Consulte intervalos, definições e histórico no nome do indicador.</p>','<p class="r85-kicker">PNAD Contínua/IBGE · elaboração ACU · pessoas nas faixas etárias indicadas</p>')+ACU_R94_COMPARISONS.wrap(group(o,'Pobreza multidimensional · 0 a 17 anos',o.poverty94.rows,o.poverty94.cols,'Percentuais e pessoas estimadas · 2023',ACU_R94_COMPARISONS.povertyIntro(o.poverty94)),'poverty');}
- function overview(o){const rows=['demo_population_total_n','demo_age_0_19_n','lit_15_plus_literate_n'].map(id=>o.territory.find(r=>r.indicator_id===id)).filter(Boolean).slice(0,3);return indicatorGroup('Indicadores em destaque',rows.length,'<ul class="r85-facts">'+rows.map(r=>'<li><span>'+E(r.label)+'</span><strong><a class="r85-number-ref" href="#'+r.detail_id+'" data-r85-evidence="'+E(r.key)+'">'+format(r.value,r)+'</a></strong><small>'+E(r.period)+' · '+E(o.cfg.geographyName)+'</small></li>').join('')+'</ul>')+'<div class="r85-shortcuts">'+tabs.slice(1).map(([id,title])=>'<button class="r85-quiet" data-r85-go="'+id+'">'+E(title)+' →</button>').join('')+'</div>';}
- function panel(o,id){o.renderingTab=id;return synthesis(o,id)+(id==='program'?ACU_R90_AGENDA.render(o):id==='child-context'?child(o):id==='territory'?territory(o)+ACU_R96_FCU.section(o,(title,rows,cols)=>group(o,title,rows,cols)):id==='education'?education(o):id==='violence'?violence(o):overview(o));}
+ function overviewRows(o){
+  const demographicIds=[...overviewTotals,...overviewBands,overviewAdolescents,overviewYouth].map(([id])=>id);
+  const context=o.isMunicipality?o.territory:o.reference;
+  return [...o.territory.filter(r=>demographicIds.includes(r.indicator_id)),
+   ...context.filter(r=>/^ecad_mds_(cad|pbf)_|^ecad_rj_criancas_0_5$/.test(r.indicator_id)),
+   ...o.fcu96.filter(r=>overviewCommunities.some(([metric])=>r.metric===metric))];
+ }
+ function overviewCard(id,label,row,value,detail='',missing='Sem dado para o recorte'){
+  const number=finite(value)?'<a class="r85-number-ref" href="#'+E(row.detail_id)+'" data-r85-evidence="'+E(row.key)+'">'+format(value,row)+'</a>':'<span class="r104-missing">'+E(missing)+'</span>';
+  return '<div data-r104-age="'+E(id)+'"><dt>'+E(label)+'</dt><dd><strong>'+number+'</strong>'+(detail?'<small>'+E(detail)+'</small>':'')+'</dd></div>';
+ }
+ function demographicAbsence(cell){
+  const reason=cell?.nd_reason||cell?.availability_reason||cell?.reason_code||cell?.status;
+  if(reason==='SOURCE_SUPPRESSION')return 'Dado suprimido na fonte';
+  if(reason==='INCOMPATIBLE_GEOGRAPHY_VERSION')return 'Dado indisponível nos limites selecionados';
+  return 'Sem dado para o recorte';
+ }
+ function overview(o){
+  const territory=new Map(o.territory.map(row=>[row.indicator_id,row]));
+  const original=new Map(o.cfg.territorial.map(row=>[row.indicator_id,row.cell]));
+  const grouped=territory.get(overviewAdolescents[0]);
+  const groupedOnly=grouped?.cell?.r100_incid&&overviewBands.slice(2).some(([id])=>!territory.has(id));
+  const count=([id,label])=>{
+   const row=territory.get(id);
+   const detail=row?[row.period,/ESTIMAT|APPROX/i.test(row.status||'')?'Estimativa':''].filter(Boolean).join(' · '):'';
+   const missing=groupedOnly&&overviewBands.slice(2).some(([band])=>band===id)?'INCID publica o grupo de 10 a 19 anos':demographicAbsence(original.get(id));
+   return overviewCard(id,label,row,row?.value,detail,missing);
+  };
+  const adolescentGroup=groupedOnly?'<dl class="r104-indicator-grid" aria-label="Faixa etária agrupada pelo INCID">'+count(overviewAdolescents)+'</dl>':'';
+  const youth=territory.has(overviewYouth[0])?'<h4>Juventude</h4><dl class="r104-indicator-grid">'+count(overviewYouth)+'</dl>':'';
+  const city=o.cfg.data.config.city_name;
+  const fcu=overviewCommunities.map(([id,label])=>{
+   const row=o.fcu96.find(item=>item.metric===id);
+   return overviewCard('fcu96_'+id,label,row,row?.values.municipality);
+  }).join('');
+  return '<section class="panel r104-overview" data-r104-overview aria-labelledby="r104-overview-title"><h2 id="r104-overview-title">Indicadores em destaque</h2>'+
+   '<section class="r104-overview-group"><h3>Demografia</h3><p>Recorte selecionado · '+E(o.cfg.geographyName)+'</p>'+
+   '<dl class="r104-indicator-grid r104-overview-totals">'+overviewTotals.map(count).join('')+'</dl>'+
+   '<h4>Faixas etárias</h4><dl class="r104-indicator-grid r104-overview-ages">'+overviewBands.map(count).join('')+'</dl>'+adolescentGroup+youth+'</section>'+
+   ACU_R103_ECAD.contextHtml(o.cfg.city,city,o.cfg.geography,{embedded:true})+
+   '<section class="r104-overview-group" data-r104-fcu><h3>Favelas e comunidades urbanas</h3><p>Município de '+E(city)+' · IBGE, Censo 2022</p>'+
+   '<dl class="r104-indicator-grid">'+fcu+'</dl><button type="button" class="r85-quiet" data-r96-show-map>Ver mapa das comunidades →</button></section></section>';
+ }
+ function panel(o,id){
+  o.renderingTab=id;
+  const intro=synthesis(o,id);
+  if(id==='overview')return overview(o)+intro+'<div class="r85-shortcuts">'+tabs.slice(1).map(([key,title])=>'<button class="r85-quiet" data-r85-go="'+key+'">'+E(title)+' →</button>').join('')+'</div>';
+  return intro+(id==='program'?ACU_R90_AGENDA.render(o):id==='child-context'?child(o):id==='territory'?territory(o)+ACU_R96_FCU.section(o,(title,rows,cols)=>group(o,title,rows,cols)):id==='education'?education(o):violence(o));
+ }
  function render(cfg){ACU_R90_CONTEXT.migrateHash();
   // Initialize the existing optional query router with its original evidence owner.
   const legacy=ACU_R83_DIAGNOSTIC.render(cfg),template=document.createElement('template');template.innerHTML=legacy;
-  const registry='<details id="r83-source-registry" hidden><summary>Fontes da consulta</summary></details>';navigation?.dispose();navigation=null;owner=build(cfg);const o=owner;
+  const registry='<details id="r83-source-registry" hidden><summary>Fontes da consulta</summary></details>';navigation?.dispose();navigation=null;owner=build(cfg);const o=owner;ACU_R95_REPORT.prepare(o);
   o.context.forEach(r=>{r.topic_key=(o.d.rows.find(x=>x.indicator_id===r.indicator_id)||{}).key;});
-  return '<div class="r85-assistant" data-r85-city="'+E(cfg.city)+'" data-r85-geography="'+E(cfg.geography.id)+'"><header class="r85-header"><h1>Assistente de diagnóstico</h1><p>'+E(cfg.data.config.city_name)+' <span aria-hidden="true">/</span> <strong>'+E(cfg.geographyName)+'</strong></p></header><nav class="r85-tabs" role="tablist" aria-label="Áreas do diagnóstico">'+tabs.map(([id,title])=>'<button type="button" role="tab" data-r83-tab="'+id+'" id="r85-tab-'+id+'" aria-controls="r85-panel-'+id+'" aria-selected="'+(tab===id)+'" tabindex="'+(tab===id?'0':'-1')+'">'+E(title)+'</button>').join('')+'</nav>'+tabs.map(([id])=>'<section class="r85-tab-panel" role="tabpanel" id="r85-panel-'+id+'" aria-labelledby="r85-tab-'+id+'"'+(tab===id?'':' hidden')+'>'+panel(o,id)+'</section>').join('')+'<details class="r85-detail-book"><summary>Definições, precisão e fontes dos indicadores</summary><nav class="r86-return-bar" aria-label="Retorno dos detalhes"><button type="button" class="r85-quiet r87-top" data-r87-top>↑ Voltar ao topo</button><button type="button" class="r85-quiet" data-r86-return>← Voltar aos indicadores</button><span>Indicadores da seleção atual</span></nav><div class="r89-scoped-details"></div>'+''+'</details><details class="r85-query"><summary>Perguntar aos dados</summary><div><label for="assistant-question">Consulta sobre a seleção ou os dados publicados</label><div class="r85-query-input"><input id="assistant-question" placeholder="Escreva sua pergunta"><button id="assistant-ask" type="button">Consultar</button></div><article id="assistant-output" aria-live="polite"></article>'+registry+'</div></details></div>';
+  return '<div class="r85-assistant" data-r85-city="'+E(cfg.city)+'" data-r85-geography="'+E(cfg.geography.id)+'"><header class="r85-header"><h1>Assistente de diagnóstico</h1><p>'+E(cfg.data.config.city_name)+' <span aria-hidden="true">/</span> <strong>'+E(cfg.geographyName)+'</strong></p></header>'+ACU_R95_REPORT.launcher()+'<nav class="r85-tabs" role="tablist" aria-label="Áreas do diagnóstico">'+tabs.map(([id,title])=>'<button type="button" role="tab" data-r83-tab="'+id+'" id="r85-tab-'+id+'" aria-controls="r85-panel-'+id+'" aria-selected="'+(tab===id)+'" tabindex="'+(tab===id?'0':'-1')+'">'+E(title)+'</button>').join('')+'</nav>'+tabs.map(([id])=>'<section class="r85-tab-panel" role="tabpanel" id="r85-panel-'+id+'" aria-labelledby="r85-tab-'+id+'"'+(tab===id?'':' hidden')+'>'+panel(o,id)+'</section>').join('')+'<details class="r85-detail-book"><summary>Definições, precisão e fontes dos indicadores</summary><nav class="r86-return-bar" aria-label="Retorno dos detalhes"><button type="button" class="r85-quiet r87-top" data-r87-top>↑ Voltar ao topo</button><button type="button" class="r85-quiet" data-r86-return>← Voltar aos indicadores</button><span>Indicadores da seleção atual</span></nav><div class="r89-scoped-details"></div>'+''+'</details><details class="r85-query"><summary>Perguntar aos dados</summary><div><label for="assistant-question">Consulta sobre a seleção ou os dados publicados</label><div class="r85-query-input"><input id="assistant-question" placeholder="Escreva sua pergunta"><button id="assistant-ask" type="button">Consultar</button></div><article id="assistant-output" aria-live="polite"></article>'+registry+'</div></details></div>';
  }
  function showTab(id,focus=false,write=true,preserveNavigation=false){id=migrate(id);if(id!==tab&&!preserveNavigation)navigation?.tabChanged();tab=id;if(owner)scopeDetails(owner,id);document.querySelectorAll('.r85-tabs [role=tab]').forEach(b=>{const yes=b.dataset.r83Tab===id;b.setAttribute('aria-selected',String(yes));b.tabIndex=yes?0:-1;if(yes&&focus)b.focus();});document.querySelectorAll('.r85-tab-panel').forEach(p=>p.hidden=p.id!=='r85-panel-'+id);const p=new URLSearchParams(location.hash.slice(1));p.set('assistant_tab',id);p.delete('tab');p.delete('diagnosticTab');if(write){if(navigation)navigation.syncHash(p);else history.replaceState(history.state,'','#'+p);}if(focus)document.querySelector('[aria-selected="true"][data-r83-tab]')?.scrollIntoView({block:'nearest',inline:'nearest'});}
  function updateReading(o,id){if(owner!==o)return;const target=document.querySelector('#r85-panel-'+id+' .r85-synthesis');if(target)target.outerHTML=synthesis(o,id);if(id===tab)scopeDetails(o,id);}
@@ -158,7 +210,7 @@
   root.addEventListener('toggle',e=>{if(e.target.matches('.r89-source-registry,.r85-detail-book')&&!e.target.open)closeSource(root);},true);
   root.addEventListener('click',e=>{if(e.target.closest('.r85-evidence>summary'))closeSource(root);const el=e.target.closest('button,a');if(!el)return;if(el.dataset.r83Tab)showTab(el.dataset.r83Tab);if(el.dataset.r85Go)showTab(el.dataset.r85Go,true);if(el.dataset.r85Generate){o.expanded.add(el.dataset.r85Generate);updateReading(o,el.dataset.r85Generate);}if(el.dataset.r85Less){o.expanded.delete(el.dataset.r85Less);updateReading(o,el.dataset.r85Less);}if(el.dataset.r85Export)exportText(el.dataset.r85Export);if(el.dataset.r90ProgramExport){const rows=ACU_R90_AGENDA.exportRows(o,o.programExports[el.dataset.r90ProgramExport]),fields=Object.keys(rows[0]);download([fields,...rows.map(r=>fields.map(k=>r[k]))].map(row=>row.map(v=>'\"'+String(v??'').replace(/\"/g,'\"\"')+'\"').join(',')).join('\r\n'),'acu-programa-'+o.cfg.city+'.csv','text/csv');}if(el.dataset.r89TableExport)tableExport(o,el.dataset.r89TableExport);if(el.hasAttribute('data-r93-source-return'))navigation?.back();if(el.dataset.r89Source){e.preventDefault();openSource(root,el);}if(el.dataset.r85Detail||el.dataset.r85Evidence){e.preventDefault();const key=el.dataset.r85Detail||el.dataset.r85Evidence;if(!o.all.some(r=>r.key===key)){const r=o.index.get(key),book=root.querySelector('.r85-detail-book');if(r&&!document.getElementById(r.detail_id))book.insertAdjacentHTML('beforeend',evidence(o,r));}openEvidence(key,el);}});
   root.addEventListener('click',e=>{const button=e.target.closest('[data-r85-select]');if(button)o.cfg.selectGeography(button.dataset.r85Select);const ref=e.target.closest('.r83-ref');if(ref){const registry=root.querySelector('#r83-source-registry');if(registry)registry.open=true;}});
-  showTab(tab);
+  showTab(tab);ACU_R95_REPORT.mount(root,o);
  }
  function snapshot(){const o=owner;return o?{revision:'R90',region:ACU_R90_CONTEXT.forCity(o.cfg.city),program:o.program,reference:o.reference,metadata_keys:scopeRows(o,tab).map(r=>r.key),navigation:navigation?.snapshot(),city:o.cfg.city,indicator:o.cfg.indicator,theme:o.cfg.theme,geography:o.cfg.geography.id,geographyName:o.cfg.geographyName,active_tab:tab,token:o.token,territorial:o.territory,fcu96:o.fcu96,context:o.context,pnad:o.pnad,violence:o.violence,household_status:o.household_status,household_error:o.household_error,households:o.households,syntheses:o.syntheses,inventory:o.cfg.territorial.map(r=>({...r,connected:r.eligible&&finite(r.value),category:r.eligible&&finite(r.value)?'EXISTING_ELIGIBLE_CONNECTED':r.cell&&!/NOT_AVAILABLE|SOURCE_NOT_AVAILABLE|NO_OBSERVATION/.test(r.status)?'EXISTING_RESTRICTED':'UNAVAILABLE'}))}:null;}
  window.ACU_R85_ASSISTANT={render,bind,showTab,activeTab:()=>tab,snapshot,build,reading,migrate,territorialResult,aggregateExportRows,syncHash:p=>navigation?navigation.syncHash(p):history.replaceState(history.state,'','#'+p),returnToIndicators:()=>navigation?.back()};

@@ -41,8 +41,13 @@
   const resize=()=>{if(!disposed)requestAnimationFrame(()=>{if(!disposed)context.resizeMap();});};
   function openSheet(){grid.classList.add('r71-sheet-open');resize();}
   function closeSheet(){selected=null;grid.classList.remove('r71-sheet-open');layer?.setStyle(f=>style(byId[f.properties.id]));resize();map.r72Labels?.schedule();}
-  close.onclick=closeSheet;
-  $('find').onclick=()=>{openSheet();if(isHousing){detail();$('search').focus();}};
+  close.onclick=()=>{closeSheet();$('find').focus();};
+  $('find').onclick=()=>{
+   openSheet();
+   if(isHousing){detail();$('search').focus();return;}
+   close.focus({preventScroll:true});
+   aside.scrollIntoView({block:'start'});
+  };
   function legacy(){if(isHousing)return;legend.querySelectorAll('.legend-row').forEach(row=>{if(row.querySelector('span')?.textContent.trim()==='N/D'){row.querySelector('i').style.background='repeating-linear-gradient(135deg,#fff 0 5px,#718694 5px 6px,#fff 6px 9px)';row.querySelector('span').textContent='N/D · ausente/suprimido';}});const select=document.querySelector('#indicator-select'),label=select.selectedOptions[0]?.textContent||'Indicador territorial';$('measure').textContent=label;$('coverage').textContent='Recorte selecionado: '+((context.getGeography?.()||context.geography).name||context.geography.id)+' · fonte, medida e cobertura na legenda e na ficha.';const geo=context.getGeography?.()||context.geography;if(context.audit?.map_enabled)$('coverage').textContent=(map._r73Clip?'Base do indicador: ':'')+context.audit.available_units+'/'+context.audit.total_units+' unidades territoriais com valor · '+geo.name+'. Fonte e medida na legenda e na ficha.';if((geo.level==='MUNICIPALITY'||geo.id==='BELEM_CITY_CONTEXT')&&window['ACU_R71_COVERAGE_'+city]?._meta.municipal_display_bounds){document.getElementById('r71-coverage').textContent+=' Enquadramento urbano; cobertura municipal por unidades territoriais.';}if(map._r73Clip)$('coverage').textContent+=' '+ACU_R73_DISPLAY.notice(map,'native');}
   if(!isHousing){legacy();$('about').onclick=context.openMethod;if(pendingLegacy){openSheet();pendingLegacy=false;}}
   else{$('measure').textContent='Carregando indicador…';legend.hidden=true;}

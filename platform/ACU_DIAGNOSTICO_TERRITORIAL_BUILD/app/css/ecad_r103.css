@@ -1,0 +1,59 @@
+.ecad-context {
+  margin: 0 0 1rem;
+  padding: 1rem 1.2rem;
+}
+
+.ecad-context h2,
+.ecad-summary h3 {
+  margin: 0;
+}
+
+.ecad-context p,
+.ecad-summary p {
+  margin: .4rem 0 .8rem;
+}
+
+.ecad-context dl,
+.ecad-summary dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: .65rem;
+  margin: .75rem 0;
+}
+
+.ecad-context dl > div,
+.ecad-summary dl > div {
+  padding: .65rem .75rem;
+  border: 1px solid #d8e6ec;
+  border-radius: .55rem;
+  background: #f3f8fa;
+}
+
+.ecad-context dd strong,
+.ecad-summary dd {
+  margin: .15rem 0 0;
+  color: #0a485c;
+  font-size: 1.35rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.ecad-context dd {
+  margin: .15rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.ecad-context time {
+  display: block;
+  color: #405d6c;
+  font-size: .85rem;
+}
+
+.ecad-context summary {
+  color: #0b5673;
+  cursor: pointer;
+}
+
+.ecad-summary {
+  margin: 1rem 0;
+}

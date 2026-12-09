@@ -98,7 +98,7 @@
     equipment: ["Equipamentos e serviços", "Catálogos por fonte e completude; pontos somente quando espacialmente válidos."],
     violence: ["Violências e saúde", "Fontes mantidas separadas, com conceitos, períodos e granularidades próprias."],
     pct: ["Povos e territórios tradicionais", "Publicação condicionada às regras de precisão espacial e proteção."],
-    compare: ["Comparar territórios", "Indicadores nas linhas e territórios nas colunas."],
+    compare: ["Comparar territórios", "Escolha territórios da mesma escala e compare um indicador por vez."],
     assistant: ["Assistente de Diagnóstico", "Indicadores do território e contexto da capital e do estado, com fontes e limites de leitura."],
     sources: ["Fontes e metodologia", "Definições, fórmulas, períodos, granularidades e limitações das métricas publicadas."]
   };
@@ -152,15 +152,17 @@
     return messages[reason]||"A indisponibilidade está registrada na auditoria de proveniência.";
   }
   function cityDiagnosticContract(cityId=state.cityId) { return DIAGNOSTIC_RUNTIME.cities?.[cityId]||null; }
-  function governedIndicatorRecord(metricId,stateCity=state.cityId) { return window.ACU_R100_SL?.governance(metricId,stateCity)||cityDiagnosticContract(stateCity)?.indicators?.[metricId]||null; }
+  function governedIndicatorRecord(metricId,stateCity=state.cityId) { return ACU_R103_ECAD.governance(metricId,stateCity)||window.ACU_R100_SL?.governance(metricId,stateCity)||cityDiagnosticContract(stateCity)?.indicators?.[metricId]||null; }
   function indicatorGovernedForPublication(metric) {
     const record=metric&&governedIndicatorRecord(metric.indicator_id,state.cityId);
-    return Boolean(record&&record.menu_visible===true&&ACU_R76R1.themeVisible(state.cityId,metric.theme));
+    return Boolean(record&&record.menu_visible===true&&(ACU_R76R1.themeVisible(state.cityId,metric.theme)||record.publication_mode==="MUNICIPAL_CONTEXT_ONLY"&&ACU_R103_ECAD.governance(metric.indicator_id,state.cityId)));
   }
   function governedScaleLabels(cityId=state.cityId) { return DIAGNOSTIC_RUNTIME.public_scale_contract?.[cityId]?.labels||{}; }
   function governedMapScales(metricId=state.indicatorId) {
     if(!["sao_paulo","rio_de_janeiro","manaus",...EXPANSION_CITIES].includes(state.cityId))return [];
     const record=governedIndicatorRecord(metricId);
+    const cadMap=ACU_R103_ECAD.governance(metricId,state.cityId);
+    if(cadMap)return cadMap.allowed_map_scales;
     const publicLevel=R81.has(state.cityId)?state.data.config.public_map_geography_level:state.cityId==="sao_paulo"?"SP_DISTRICT":state.cityId==="rio_de_janeiro"?"RJ_ADMINISTRATIVE_REGION":"MANAUS_NEIGHBORHOOD";
     return Array.isArray(record?.allowed_map_scales)&&record.allowed_map_scales.includes(publicLevel)?[publicLevel]:[];
   }
@@ -534,7 +536,8 @@
     try {
       const [originalData,availabilityMatrix,reconciledPercentages,localContext,coverage,schoolProfiles,displayClips,incidData] = await Promise.all([loadCityScript(cityId),loadAvailabilityMatrix(cityId),loadReconciledPercentages(cityId),loadScriptOnce(`cities/${cityId}/context_r71.js`,"ACU_R71_CONTEXT_"+cityId),loadScriptOnce(`cities/${cityId}/coverage_r71.js`,"ACU_R71_COVERAGE_"+cityId),cityId==="belem"?loadScriptOnce("cities/belem/school_profiles.js", "ACU_D1R_BELEM_SCHOOL_PROFILES"):null,loadScriptOnce(`cities/${cityId}/display_clip_r73.js`,"ACU_R73_CLIPS_"+cityId),cityId==="sao_luis"?loadScriptOnce("app/js/sao_luis_incid_r100_data.js","ACU_R100_SL_DATA"):null]);
       if(request!==cityRequest)return false;
-      const data=ACU_R100_SL.apply(cityId,ACU_R87_LOCATIONS.apply(cityId,originalData));
+      const municipalContext=cityId==="belem"?BELEM_CITY_CONTEXT:null;
+      const data=ACU_R106_DEMOGRAFIA.apply(cityId,ACU_R103_ECAD.apply(cityId,ACU_R100_SL.apply(cityId,ACU_R87_LOCATIONS.apply(cityId,originalData)),municipalContext),municipalContext);
       state.localContext=localContext;state.housingCoverage=coverage;
       state.reconciledPercentages=reconciledPercentages;
       if($("#detail-dialog").open)$("#detail-dialog").close();$("#detail-content").innerHTML="";
@@ -704,6 +707,7 @@
   }
   function metricVisibleInContext(metric) {
     if(!indicatorGovernedForPublication(metric)||governedIndicatorRecord(metric.indicator_id)?.publication_mode==="MUNICIPAL_CONTEXT_ONLY")return false;
+    if(ACU_R103_ECAD.governance(metric.indicator_id,state.cityId)?.public_map_visible)return true;
     if(state.cityId==='sao_luis')return saoLuisMapCoverage(metric).available>0;
     const group=presentationGroupForIndicator(metric.indicator_id);
     if(["sao_paulo","rio_de_janeiro","manaus",...EXPANSION_CITIES].includes(state.cityId)){
@@ -1181,7 +1185,7 @@
     const lightContrast=contrastRatio(MAP_LABEL_LIGHT,fillColor),darkContrast=contrastRatio(MAP_LABEL_DARK,fillColor),onDark=lightContrast>=darkContrast;
     return {fill_color:fillColor,text_color:onDark?MAP_LABEL_LIGHT:MAP_LABEL_DARK,tone:onDark?"on-dark":"on-light",contrast_ratio:Number(Math.max(lightContrast,darkContrast).toFixed(3))};
   }
-  function semanticProfile(metric) { return ACU_R75.profile(state.cityId,metric.indicator_id); }
+  function semanticProfile(metric) { return ACU_R103_ECAD.profile(metric.indicator_id,state.cityId)||ACU_R75.profile(state.cityId,metric.indicator_id); }
   const thematicMapEngine = Object.freeze({
     context(metricId = state.mapIndicator) {
       if (!state.data || !metricId) return { map_enabled:false, reason:"NO_INDICATOR" };
@@ -1940,7 +1944,8 @@ const activeLevel=currentGeo()?.level,programContext=["AGENDA_CITY_TERRITORY","A
       return `<article class="metric-card" data-family="${semanticProfile(metric).family}"><h3>${esc(metric.label)}</h3><strong>${esc(A.isAvailable(cell)?format(cell.value,metric.unit):"N/D")}</strong>${percentage?`<div class="metric-percentage ${percentage.available?"":"missing"}">${esc(percentage.available?`${format(percentage.percentage_of_total,"%")} da população`:"Percentual N/D")}</div>`:""}${cardSource(effectiveCellSourceIds(cell,metric))}${badge}${!A.isAvailable(cell)?`<p class="nd-explanation">${esc(ndExplanation(cell))}</p>`:""}${compactUniverse(metric)}${metricSourceMethodology(metric,cell)}</article>`;
     });
     const adolescentGroup=state.cityId==="belem"&&state.module==="population"?`<div class="demographic-subgroup"><div><strong>Adolescentes e jovens</strong><small>Faixas exatas disponíveis; 15–19 é somente essa faixa, não toda a população juvenil.</small></div>${[["demo_age_10_14_n","10–14"],["demo_age_15_19_n","15–19"],["demo_age_10_19_n","10–19"]].map(([id,label])=>`<button type="button" data-demographic-indicator="${id}">${label}</button>`).join("")}</div>`:"";
-    $("#module-view").innerHTML = moduleHeader() + adolescentGroup + `<div class="content-grid"><section class="metric-list">${cards.join("") || `<div class="notice">Não há indicadores disponíveis nesta geografia.</div>`}</section></div>`;
+    const socialContext=state.module==="income"?ACU_R103_ECAD.contextHtml(state.cityId,state.data.config.city_name,currentGeo()):"";
+    $("#module-view").innerHTML = moduleHeader() + socialContext + adolescentGroup + `<div class="content-grid"><section class="metric-list">${cards.join("") || `<div class="notice">Não há indicadores disponíveis nesta geografia.</div>`}</section></div>`;
     $$('[data-demographic-indicator]').forEach(button=>button.addEventListener("click",()=>{state.indicatorId=button.dataset.demographicIndicator;applyMeasureContract(activePresentationGroup(),false);updateMapIndicatorButton();state.module="panorama";$("#indicator-select").value=state.indicatorId;renderModule();}));
   }
 
@@ -1991,6 +1996,7 @@ const activeLevel=currentGeo()?.level,programContext=["AGENDA_CITY_TERRITORY","A
   function r50Municipality() { return state.data?.geographies?.find(item=>item.level==="MUNICIPALITY")||null; }
   function r50MetricContext(metric) {
     const record=governedIndicatorRecord(metric.indicator_id),current=currentGeo(),currentValue=current&&metricCell(current.id,metric.indicator_id),municipality=r50Municipality();
+    if(ACU_R103_ECAD.governance(metric.indicator_id,state.cityId)?.public_map_visible)return {geography:current,cell:currentValue,municipalContext:false};
     if(record?.publication_mode==="MUNICIPAL_CONTEXT_ONLY"||(!A.isAvailable(currentValue)&&municipality&&A.isAvailable(metricCell(municipality.id,metric.indicator_id))))return {geography:municipality,cell:municipality?metricCell(municipality.id,metric.indicator_id):null,municipalContext:true};
     return {geography:current,cell:currentValue,municipalContext:false};
   }
@@ -2057,26 +2063,30 @@ const activeLevel=currentGeo()?.level,programContext=["AGENDA_CITY_TERRITORY","A
     });
   }
   function matrixCell(m,g) {
-    const c=metricCell(g.id,m.indicator_id),period=selectedViolencePeriod(m.indicator_id)?.period_label||m.period||"";
+    const c=metricCell(g.id,m.indicator_id),period=selectedViolencePeriod(m.indicator_id)?.period_label||c?.period_label||c?.period||c?.period_id||m.period||"";
     return {cell:c,value:A.isAvailable(c)?c.value:null,availability:c?.status||"SOURCE_NOT_AVAILABLE",period,source_ids:effectiveCellSourceIds(c,m)};
   }
-  function matrixExportRows() {
+  function matrixExportRows(onlyMetric = null) {
     if(!comparisonR75)return [];
-    return comparisonR75.metrics.filter(m=>comparisonR75.open.has(m.theme)&&comparisonR75.geos.some(g=>state.compareIds.includes(g.id)&&A.isAvailable(metricCell(g.id,m.indicator_id)))).flatMap(m=>comparisonR75.geos.filter(g=>state.compareIds.includes(g.id)).map(g=>{
+    const selected=comparisonPeers();
+    const included=onlyMetric?[onlyMetric]:comparisonR75.metrics.filter(m=>comparisonR75.open.has(m.theme)&&selected.some(g=>matrixCell(m,g).value!==null));
+    return included.flatMap(m=>selected.map(g=>{
       const r=matrixCell(m,g);return {city:state.data.config.city_name,geography_id:g.id,geography:geographyDisplayName(g),geographic_level:g.level,indicator_id:m.indicator_id,indicator:m.label,selected_measure:m.measure_type||"canonical",selected_value:r.value??"",count:"",percentage:"",rate:"",availability:r.availability,unit:m.unit,period:r.period,source:r.source_ids.join(" | "),definition:m.definition,numerator:m.numerator,denominator:m.denominator,formula:m.formula||m.aggregation_rule,lineage_id:r.cell?.lineage_id||m.lineage_id||"",source_ids:r.source_ids.join(" | ")};
     }));
   }
+
   function matrixMethod(metric,selected) {
     const ids=[...new Set(selected.flatMap(g=>matrixCell(metric,g).source_ids))];
     const source=sourceDetails("Fonte",ids.length?ids:metric.source_ids||[metric.source_id]).replace(/^<details[^>]*><summary>.*?<\/summary>/,"").replace(/<\/details>$/,"");
-    const fields=[["Período",selectedViolencePeriod(metric.indicator_id)?.period_label||metric.period],["Escala",governedScaleLabel(comparisonGeographyLevel())],["Definição",metric.definition],["Fórmula/metodologia",metric.formula||metric.aggregation_rule],["Numerador",metric.numerator],["Denominador",metric.denominator],["Limitação",metric.limitations||"Sem limitação adicional declarada."]];
+    const fields=[["Período",selectedViolencePeriod(metric.indicator_id)?.period_label||metric.period],["Escala",governedScaleLabel(comparisonR75?.level || comparisonGeographyLevel())],["Definição",metric.definition],["Fórmula/metodologia",metric.formula||metric.aggregation_rule],["Numerador",metric.numerator],["Denominador",metric.denominator],["Limitação",metric.limitations||"Sem limitação adicional declarada."]];
     return `<details class="metric-source-methodology source-methodology"><summary>Fonte e metodologia</summary>${source}<dl>${fields.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(ACU_R75.metadata(v))}</dd>`).join("")}</dl><p>Fontes das colunas selecionadas. A exportação conserva a linhagem por célula, sem agregar as unidades.</p></details>`;
   }
   function matrixDraw() {
     if(!comparisonR75||!$("#r75-matrix"))return;
     const {geos,open}=comparisonR75,selected=geos.filter(g=>state.compareIds.includes(g.id)),metrics=comparisonR75.metrics.filter(m=>selected.some(g=>A.isAvailable(metricCell(g.id,m.indicator_id))));
     comparisonR75.excluded=comparisonR75.metrics.filter(m=>!metrics.includes(m)).map(m=>m.indicator_id);
-    $("#compare-selected-count").textContent=selected.length+" de "+geos.length+" unidades";
+    $("#compare-selected-count").textContent=selected.length+" de "+geos.length+" unidades selecionadas";
+    renderComparisonReading();
     const themes=[...new Set(metrics.map(m=>m.theme))],current=currentMetric()?.theme;
     themes.sort((a,b)=>Number(b===current)-Number(a===current));
     if(state.cityId==="sao_paulo"&&R77.enabled()&&themes.includes("Rede de proteção e apoio")){themes.splice(themes.indexOf("Rede de proteção e apoio"),1);themes.unshift("Rede de proteção e apoio");}
@@ -2092,7 +2102,12 @@ const activeLevel=currentGeo()?.level,programContext=["AGENDA_CITY_TERRITORY","A
     }).join("");
     $("#r75-matrix").innerHTML=`<table class="r75-matrix"><caption>Indicadores por unidade territorial · valores originais</caption><thead><tr><th scope="col">Indicador · unidade · ano</th>${selected.map(g=>`<th scope="col" data-matrix-column="${esc(g.id)}">${esc(geographyDisplayName(g))}</th>`).join("")}</tr></thead>${body}</table>`;
     if(!selected.length)$("#r75-matrix").insertAdjacentHTML("afterbegin",'<p>Selecione unidades para preencher as colunas.</p>');
-    $$("[data-matrix-theme]").forEach(b=>b.onclick=()=>{open.has(b.dataset.matrixTheme)?open.delete(b.dataset.matrixTheme):open.add(b.dataset.matrixTheme);matrixDraw();});
+    $$("[data-matrix-theme]").forEach(button=>button.onclick=()=>{
+      const theme=button.dataset.matrixTheme;
+      open.has(theme)?open.delete(theme):open.add(theme);
+      matrixDraw();
+      $$("[data-matrix-theme]").find(next=>next.dataset.matrixTheme===theme)?.focus({preventScroll:true});
+    });
     $$(".compare-picker input").forEach(i=>{i.checked=state.compareIds.includes(i.value);});
     bindPublicSourceActions();publishQaSnapshot();
   }
@@ -2101,29 +2116,224 @@ const activeLevel=currentGeo()?.level,programContext=["AGENDA_CITY_TERRITORY","A
     const wanted=new Set(ids),before=mapViewportSnapshot();
     state.compareIds=comparisonR75.geos.filter(g=>wanted.has(g.id)).map(g=>g.id);
     state.compareSelectionTouched=true;matrixDraw();
-    if(state.layers.territories)state.layers.territories.setStyle(mapStyle);
-    refreshTerritorialLabels();refreshValueLabels();state.map?.r72Labels?.schedule();
-    recordViewportAudit("comparison_selection",before,false);publishQaSnapshot();
+    compareLocatorRefresh();
+    if(mapIsMounted()){
+      if(state.layers.territories)state.layers.territories.setStyle(mapStyle);
+      refreshTerritorialLabels();refreshValueLabels();state.map?.r72Labels?.schedule();
+      recordViewportAudit("comparison_selection",before,false);
+    }
+    publishQaSnapshot();
   }
   function matrixToggle(id) {
     if(!comparisonR75?.geos.some(g=>g.id===id))return;
     matrixSelection(state.compareIds.includes(id)?state.compareIds.filter(x=>x!==id):[...state.compareIds,id]);
   }
+
+  const comparisonScope = new Map();
+  let comparisonLocator = null;
+
+  function comparisonScaleLabel(level) {
+    const labels = {
+      OPERATIONAL_NEIGHBORHOOD:"Bairros do DAICO", IBGE_DISTRICT:"Distritos do IBGE",
+      INCID_PLANNING_UNIT:"Unidades de planejamento", SP_DISTRICT:"Distritos administrativos",
+      SP_SUBPREFECTURE:"Subprefeituras", RJ_ADMINISTRATIVE_REGION:"Regiões administrativas",
+      RJ_NEIGHBORHOOD:"Bairros oficiais", RJ_PLANNING_AREA:"Áreas de planejamento",
+      MANAUS_NEIGHBORHOOD:"Bairros oficiais", CENSO2022_NEIGHBORHOOD:"Bairros do Censo 2022",
+      AGENDA_CITY_TERRITORY:"Territórios da Agenda", MUNICIPALITY:"Município"
+    };
+    return labels[level] || "Unidades da cidade";
+  }
+
+  function comparisonThemeLabel(theme) {
+    const labels = {
+      DEMOGRAFIA:"Demografia", DEMOGRAPHY:"Demografia", ALFABETIZACAO:"Alfabetização",
+      RENDA:"Renda", DOMICILIOS:"Domicílios", SANEAMENTO:"Saneamento", RACA_COR:"Cor ou raça",
+      ENTORNO:"Entorno", EDUCATION_LITERACY:"Educação e alfabetização",
+      LIVING_WASH:"Condições domiciliares e WASH", VIOLENCE_PROTECTION:"Violências e proteção",
+      "Rede de proteção e apoio":"Rede de proteção e apoio à mulher"
+    };
+    return labels[theme] || String(theme || "Outros indicadores").replaceAll("_", " ");
+  }
+
+  function comparisonLevels() {
+    const levels = state.cityId === "belem" ? ["OPERATIONAL_NEIGHBORHOOD", "IBGE_DISTRICT"] : [comparisonGeographyLevel(), ...(citywideComparisonEnabled() ? citywideComparisonLevels() : [])];
+    if (state.cityId === "sao_luis") levels.push("INCID_PLANNING_UNIT");
+    levels.push(...ACU_R103_ECAD.levels(state.cityId));
+    return [...new Set(levels)].flatMap(level => {
+      const geos = state.data.geographies.filter(g => g.level === level && (g.comparable || g.program_comparable));
+      const metrics = geos.length ? matrixMetrics(level,geos) : [];
+      return metrics.length ? [{level,geos,metrics}] : [];
+    });
+  }
+
+  function comparisonIndicator() {
+    return comparisonR75?.metrics.find(metric => metric.indicator_id === comparisonR75.indicatorId);
+  }
+
+  function comparisonPeers() {
+    return comparisonR75?.geos.filter(geo => state.compareIds.includes(geo.id)) || [];
+  }
+
+  function renderComparisonOptions() {
+    const {metrics, indicatorId} = comparisonR75;
+    const selector = $("[data-r102-compare-indicator]");
+    const theme = $("[data-r102-compare-theme]").value;
+    const items = metrics.filter(metric => !theme || theme === metric.theme);
+    selector.innerHTML = items.map(metric => `<option value="${esc(metric.indicator_id)}">${esc(metric.label)} · ${esc(metric.unit)}</option>`).join("");
+    selector.disabled = !items.length;
+    comparisonR75.indicatorId = items.some(metric => metric.indicator_id === indicatorId) ? indicatorId : items[0]?.indicator_id;
+    if (comparisonR75.indicatorId) selector.value = comparisonR75.indicatorId;
+  }
+
+  function renderComparisonReading() {
+    const output = $("[data-r102-compare-readout]");
+    if (!output || !comparisonR75) return;
+    const selected = comparisonPeers();
+    const metric = comparisonIndicator();
+    const chips = $("[data-r102-compare-peers]");
+    const focused = document.activeElement?.dataset.r102RemovePeer;
+    chips.innerHTML = selected.map(g => `<button type="button" data-r102-remove-peer="${esc(g.id)}" aria-label="Retirar ${esc(geographyDisplayName(g))}">${esc(geographyDisplayName(g))}<span aria-hidden="true">×</span></button>`).join("");
+    if (focused) (Array.from(chips.querySelectorAll("button")).find(button => button.dataset.r102RemovePeer === focused) || $(".r102-compare-picker > summary"))?.focus({preventScroll:true});
+    $("[data-r102-reading-export]").disabled = !metric || !selected.length;
+    if (!metric) {
+      output.innerHTML = '<p class="r102-compare-empty">Esta escala não tem indicadores territoriais publicados para comparação.</p>';
+      return;
+    }
+    const traces = selected.map(g => ({g, data:matrixCell(metric,g)}));
+    const sourceIds = [...new Set(traces.flatMap(row => row.data.source_ids).filter(Boolean))];
+    const sources = [...new Set(sourceIds.map(id => shortSourceName(sourceById(id))).filter(Boolean))];
+    const rows = traces.map(({g,data}) => {
+      const value = Number.isFinite(data.value) ? data.value : null;
+      const status = String(data.availability);
+      const statusLabel = /SUPPR/i.test(status) ? "Suprimido" : /NOT_APPLICABLE/i.test(status) ? "Não aplicável" : value === null ? "Sem dado" : "Disponível";
+      const period = data.period;
+      let limitation = "";
+      if (value === null) limitation = ndExplanation(data.cell);
+      else if (status === "ESTIMATED_BY_INCID") limitation = "Estimativa publicada pelo INCID";
+      else if (status === "DERIVED_FROM_INCID_ESTIMATES") limitation = "Derivado de estimativas do INCID";
+      else if (/PARTIAL/i.test(status)) limitation = "Cobertura parcial";
+      else if (/APPROX/i.test(status)) limitation = "Estimativa aproximada";
+      else if (/ESTIMAT/i.test(status)) limitation = "Estimativa";
+      const formattedValue = value !== null && metric.r77_matrix_only && value === 0 && metric.measure_type === "COUNT" ? "Nenhum identificado no cadastro" : value === null ? null : format(value,metric.unit);
+      return {id:g.id,label:geographyDisplayName(g),value,formattedValue,statusLabel,availability:status,period,
+        note:metric.r77_matrix_only ? "Cadastro parcial. " + limitation : limitation,
+        priority:state.programTerritoryIds.includes(g.id),
+        comparisonKey:[metric.indicator_id,metric.unit,period,data.cell?.universe || metric.universe || "",data.source_ids.slice().sort().join("|")].join(";")};
+    });
+    const periods = [...new Set(rows.map(row => row.period).filter(Boolean))];
+    const chart = ACU_COMPARE_READOUT.render({indicatorId:metric.indicator_id,title:metric.label,unit:metric.unit,period:periods.length===1?periods[0]:periods.length?"Períodos por território":activeMetricPeriod(metric),scaleLabel:comparisonScaleLabel(comparisonR75.level),sourceLabel:sources.join(" · "),rows});
+    output.innerHTML = chart + ACU_R103_ECAD.districtSummary(state.cityId,metric.indicator_id) + matrixMethod(metric,selected);
+    bindPublicSourceActions();
+  }
+
+  function compareLocatorRefresh() {
+    if (!comparisonLocator) return;
+    comparisonLocator.units.eachLayer(layer => {
+      const id = featureId(layer.feature);
+      const selected = state.compareIds.includes(id);
+      layer.setStyle({fillColor:selected?"#137985":"#eff4f6",fillOpacity:selected ? .79 : .37,color:selected?"#075761":"#839da8",weight:selected?2.4:1});
+      layer.getElement()?.setAttribute("aria-pressed",String(selected));
+    });
+    const count = $("[data-r102-locator-count]");
+    if (count) count.textContent = `${comparisonPeers().length} selecionados`;
+  }
+
+  function destroyComparisonLocator() {
+    if (!comparisonLocator) return;
+    comparisonLocator.map.remove();
+    comparisonLocator = null;
+  }
+
+  function mountComparisonLocator() {
+    if (comparisonLocator) {
+      comparisonLocator.map.invalidateSize({pan:false});
+      return;
+    }
+    const panel = $("[data-r102-compare-map]");
+    panel.innerHTML = `<div class="r102-map-context"><p>Clique em uma unidade para incluir ou retirar da seleção.</p><button type="button" class="r102-button" data-r102-locator-fit>Enquadrar seleção</button></div><div class="r102-locator-grid"><div id="r102-compare-map" aria-label="Mapa para selecionar territórios"></div><aside id="r102-compare-legend" data-r102-map-legend aria-label="Legenda do mapa de seleção"><h3>Legenda de seleção</h3><ul><li><i class="r102-locator-selected"></i> Territórios selecionados</li><li><i></i> Outras unidades comparáveis</li><li><i class="r102-locator-priority"></i> Limites de territórios da Agenda</li></ul><p data-r102-locator-count></p></aside></div>`;
+    const map = L.map("r102-compare-map",{scrollWheelZoom:false,minZoom:7,maxZoom:18,zoomSnap:.25});
+    window.R71R1UrbanContext?.mount(map,state.localContext);
+    const cityGeometries = state.data.map;
+    const sources = [cityGeometries.neighborhoods,cityGeometries.districts,cityGeometries.planning_units,cityGeometries.subprefectures,cityGeometries.administrative_regions,cityGeometries.planning_areas,cityGeometries.program];
+    const eligible = new Map(comparisonR75.geos.map(g => [g.id,g]));
+    const features = new Map();
+    for (const collection of sources) for (const f of collection?.features || []) if (eligible.has(featureId(f))) features.set(featureId(f),f);
+    const units = L.geoJSON([...features.values()],{onEachFeature(f,layer) {
+      const id = featureId(f);
+      const label = geographyDisplayName(eligible.get(id));
+      layer.bindTooltip(esc(label),{sticky:true});
+      layer.on("click",() => matrixToggle(id));
+      layer.on("add",() => {
+        const element = layer.getElement();
+        if (!element) return;
+        element.setAttribute("tabindex","0");element.setAttribute("role","button");element.setAttribute("aria-label",label);
+        element.addEventListener("keydown",event => {if ([" ","Enter"].includes(event.key)) {event.preventDefault();matrixToggle(id);}});
+      });
+    }}).addTo(map);
+    L.geoJSON(cityGeometries.program,{interactive:false,style:{color:"#9d6d35",fill:false,dashArray:"5 4",weight:1.7}}).addTo(map);
+    comparisonLocator = {map,units};
+    const full = units.getBounds();
+    const fallback = L.geoJSON(cityGeometries.municipality).getBounds();
+    if (full.isValid() || fallback.isValid()) map.fitBounds(full.isValid()?full:fallback,{padding:[20,20],maxZoom:14,animate:false});
+    else map.setView([state.data.config.center?.lat || -9,state.data.config.center?.lng || -47],8);
+    $("[data-r102-locator-fit]").onclick = () => {
+      const selection = L.featureGroup(units.getLayers().filter(layer => state.compareIds.includes(featureId(layer.feature)))).getBounds();
+      if (selection.isValid() || full.isValid()) map.fitBounds(selection.isValid()?selection:full,{padding:[24,24],maxZoom:15,animate:false});
+    };
+    compareLocatorRefresh();
+  }
+
   function renderCompare() {
-    const level=comparisonGeographyLevel(),geos=state.data.geographies.filter(g=>(g.comparable||g.program_comparable)&&g.level===level);
-    if(state.compareLevel!==level){state.compareIds=[];state.compareSelectionTouched=false;state.compareLevel=level;}
-    state.compareIds=state.compareIds.filter(id=>geos.some(g=>g.id===id));
-    if(!state.compareSelectionTouched&&!state.compareIds.length)state.compareIds=geos.slice(0,4).map(g=>g.id);
-    const metrics=matrixMetrics(level,geos),previous=comparisonR75;
-    comparisonR75={city:state.cityId,level,geos,metrics,open:previous?.city===state.cityId&&previous.level===level?previous.open:new Set([currentMetric()?.theme||metrics[0]?.theme])};
-    $("#module-view").innerHTML=moduleHeader()+`<section class="panel panel-pad comparator-panel"><div class="r75-compare-toolbar"><strong id="compare-selected-count"></strong><details class="r75-picker"><summary>Selecionar territórios</summary><input id="compare-search" type="search" placeholder="Buscar unidade" aria-label="Buscar unidade"><div class="compare-picker">${geos.map(g=>`<label data-compare-option="${esc(g.id)}"><input type="checkbox" value="${esc(g.id)}">${esc(geographyDisplayName(g))}</label>`).join("")}</div><button id="compare-all" type="button">Selecionar todos</button><button id="compare-clear" type="button">Limpar</button></details><button id="r75-matrix-export" type="button">Exportar linhas abertas</button></div><div class="r75-comparison-layout"><div id="r75-matrix" class="r75-matrix-scroll" tabindex="0" aria-label="Tabela comparativa; role horizontalmente para outras unidades"></div><div class="panel map-panel comparator-map-panel"><div id="map" class="map-canvas" role="application" aria-label="Mapa para localizar e selecionar unidades"></div><details class="r75-compare-tools"><summary>Camadas e filtros</summary>${mapControlsHtml()}</details><div id="map-legend" class="map-legend" hidden></div></div></div><small>Unidades do mesmo tipo · ${esc(governedScaleLabel(level))}. Pesquisas municipais não preenchem esta matriz. Cores identificam o sentido do indicador; valores de linhas diferentes podem ter universos e unidades distintos.</small></section>`;
+    destroyComparisonLocator();
+    const published = comparisonLevels();
+    const desired = comparisonScope.get(state.cityId);
+    const defaultLevel = comparisonGeographyLevel();
+    const scope = published.find(item => item.level === desired) || published.find(item => item.level === defaultLevel) || published[0];
+    const {level,geos,metrics} = scope || {level:defaultLevel,geos:[],metrics:[]};
+    const levels = published.map(item => item.level);
+    if (state.compareLevel !== level) {state.compareIds=[];state.compareSelectionTouched=false;state.compareLevel=level;}
+    state.compareIds = state.compareIds.filter(id => geos.some(g => g.id === id));
+    if (!state.compareSelectionTouched && !state.compareIds.length) state.compareIds = geos.slice(0,4).map(g => g.id);
+    const previous = comparisonR75;
+    const same = previous?.city === state.cityId && previous.level === level;
+    const preferred = metrics.find(m => m.indicator_id === (same ? previous.indicatorId : state.indicatorId)) || metrics.find(m => m.indicator_id === "demo_population_total_n") || metrics[0];
+    comparisonR75 = {city:state.cityId,level,geos,metrics,indicatorId:preferred?.indicator_id,open:same?previous.open:new Set([preferred?.theme].filter(Boolean))};
+    const themes = [...new Set(metrics.map(m => m.theme))].sort((a,b) => comparisonThemeLabel(a).localeCompare(comparisonThemeLabel(b),"pt-BR"));
+    const choices = geos.slice().sort((a,b) => geographyDisplayName(a).localeCompare(geographyDisplayName(b),"pt-BR"));
+    const geography = levels.length > 1 ? `<select data-r102-compare-scale>${levels.map(item => `<option value="${esc(item)}" ${item===level?"selected":""}>${esc(comparisonScaleLabel(item))}</option>`).join("")}</select>` : `<span class="r102-scale-value">${esc(comparisonScaleLabel(level))}</span>`;
+    $("#module-view").innerHTML = moduleHeader() + `<section class="r102-compare" data-r102-compare>
+      <div class="panel r102-compare-setup" data-r102-compare-controls>
+        <div class="r102-step"><p class="r102-section-label">Territórios</p><div class="r102-compare-pick-row"><label class="r102-control">Escala da comparação${geography}</label><details class="r75-picker r102-compare-picker"><summary class="r102-button">Escolher territórios</summary><div class="r102-picker-content"><label for="compare-search">Buscar território</label><input id="compare-search" type="search" placeholder="Digite o nome"><div class="compare-picker">${choices.map(g => `<label data-compare-option="${esc(g.id)}"><input type="checkbox" value="${esc(g.id)}">${esc(geographyDisplayName(g))}</label>`).join("")}</div><div class="r102-actions"><button id="compare-all" class="r102-button" type="button">Selecionar todos</button><button id="compare-clear" class="r102-button" type="button">Limpar</button><button type="button" class="r102-button r102-primary" data-r102-finish-peers>Concluir</button></div></div></details></div><p id="compare-selected-count" role="status"></p><div class="r102-peers" data-r102-compare-peers></div></div>
+        <div class="r102-step"><p class="r102-section-label">Indicador</p><div class="r102-indicator-row"><label class="r102-control">Tema<select data-r102-compare-theme><option value="">Todos os temas</option>${themes.map(theme => `<option value="${esc(theme)}">${esc(comparisonThemeLabel(theme))}</option>`).join("")}</select></label><label class="r102-control">Medida<select data-r102-compare-indicator></select></label></div><p class="r102-compare-note">Compare territórios da mesma escala. Indicadores que só existem para o município ficam nas suas fontes de contexto.</p></div>
+      </div>
+      <div class="panel r102-reading-panel"><div data-r102-compare-readout></div><div class="r102-actions r102-reading-actions"><button type="button" class="r102-button r102-primary" data-r102-reading-export>Baixar indicador em CSV</button><button type="button" class="r102-button" data-r102-compare-map-toggle aria-controls="r102-locator" aria-expanded="false">Localizar no mapa</button></div></div>
+      <section class="panel r102-map-drawer" id="r102-locator" data-r102-compare-map hidden></section>
+      <details class="panel r102-matrix-panel" data-r102-compare-matrix><summary>Tabela completa de indicadores</summary><div class="r102-map-context"><p>Abra os temas para consultar outros indicadores com os valores, a fonte e o período.</p><button id="r75-matrix-export" class="r102-button" type="button">Exportar linhas abertas</button></div><div id="r75-matrix" class="r75-matrix-scroll" tabindex="0" aria-label="Tabela comparativa de territórios"></div></details>
+    </section>`;
+    $$(".compare-picker input").forEach(input => input.addEventListener("change",() => matrixToggle(input.value)));
+    $("#compare-all").onclick = () => matrixSelection(geos.map(g => g.id));
+    $("#compare-clear").onclick = () => matrixSelection([]);
+    $("#compare-search").oninput = event => $$("[data-compare-option]").forEach(label => {label.hidden=!fold(label.textContent).includes(fold(event.target.value));});
+    $("[data-r102-finish-peers]").onclick = () => {const picker=$(".r102-compare-picker");picker.open=false;picker.querySelector("summary").focus();};
+    $("[data-r102-compare-peers]").onclick = event => {const button=event.target.closest("[data-r102-remove-peer]");if(button)matrixToggle(button.dataset.r102RemovePeer);};
+    $("[data-r102-compare-theme]").onchange = () => {renderComparisonOptions();renderComparisonReading();};
+    $("[data-r102-compare-indicator]").onchange = event => {comparisonR75.indicatorId=event.target.value;renderComparisonReading();};
+    const scale = $("[data-r102-compare-scale]");
+    if (scale) scale.onchange = () => {comparisonScope.set(state.cityId,scale.value);renderCompare();$("[data-r102-compare-scale]")?.focus();};
+    $("[data-r102-compare-map-toggle]").onclick = event => {
+      const panel = $("[data-r102-compare-map]");
+      panel.hidden = !panel.hidden;
+      event.currentTarget.setAttribute("aria-expanded",String(!panel.hidden));
+      event.currentTarget.textContent = panel.hidden ? "Localizar no mapa" : "Fechar mapa";
+      if (!panel.hidden) {
+        mountComparisonLocator();
+        panel.scrollIntoView({block:"nearest"});
+      }
+    };
+    $("[data-r102-reading-export]").onclick = exportComparisonReading;
+    $("#r75-matrix-export").onclick = () => downloadCsv(matrixExportRows(),`acu_${state.cityId}_matriz.csv`);
+    renderComparisonOptions();
     matrixDraw();
-    $$(".compare-picker input").forEach(i=>i.addEventListener("change",()=>matrixToggle(i.value)));
-    $("#compare-all").onclick=()=>matrixSelection(geos.map(g=>g.id));
-    $("#compare-clear").onclick=()=>matrixSelection([]);
-    $("#compare-search").oninput=e=>$$("[data-compare-option]").forEach(label=>{label.hidden=!fold(label.textContent).includes(fold(e.target.value));});
-    $("#r75-matrix-export").onclick=exportCsv;
-    requestAnimationFrame(initMap);
   }
 
   const assistantActionTypes={summary:"SUMMARY",characterize:"CHARACTERIZE_PROGRAM_TERRITORIES",compare:"COMPARE",attention:"ATTENTION",report:"REPORT",question:"QUESTION"};
@@ -2345,7 +2555,7 @@ const activeLevel=currentGeo()?.level,programContext=["AGENDA_CITY_TERRITORY","A
     const sources=governedSourceRecords(),sourceIds=new Set(sources.map(s=>s.source_id)),geo=currentGeo(),catalog=[...new Map([...state.data.catalog,...(state.cityId==="belem"?BELEM_VIRTUAL_INDICATORS:[])].map(m=>[m.indicator_id,m])).values()];
     const territorialFor=geo=>catalog.map(m=>{const trace=effectiveMetricTrace(m,geo.id),c=trace.cell,percentage=isDemographicMetric(m.indicator_id)?demographicPercentage(geo.id,m.indicator_id):null;return {measure_type:m.measure_type||(m.unit==='%'?'PERCENT':null),original_variables:m.original_variables,aggregation_rule:m.aggregation_rule,indicator_id:m.indicator_id,label:m.label,theme:m.theme,unit:m.unit,period:String(c?.period_label||c?.period||c?.period_id||m.period||""),definition:m.definition||m.label,universe:c?.universe||m.universe||m.unit,geography_code:geo.id,geography_level:geo.level,geography_name:geographyDisplayName(geo),value:A.isAvailable(c)?Number(c.value):null,status:c?.status||"UNAVAILABLE",eligible:indicatorGovernedForPublication(m)&&!(governedIndicatorRecord(m.indicator_id)?.publication_mode==="MUNICIPAL_CONTEXT_ONLY"&&geo.level!=="MUNICIPALITY")&&trace.sourceIds.length>0&&trace.sourceIds.every(id=>sourceIds.has(id))&&!!trace.lineageId,source_ids:trace.sourceIds,lineage_id:trace.lineageId,cell:c||null,percentage:percentage?.available?percentage.percentage_of_total:null,percentage_evidence:percentage};});
     const territorial=territorialFor(geo),municipal=availableGeographies().find(g=>g.level==='MUNICIPALITY'),reference_territorial=municipal&&municipal.id!==geo.id?territorialFor(municipal):[];
-    $("#module-view").innerHTML=ACU_R85_ASSISTANT.render({reference_territorial,city:state.cityId,geography:geo,geographyName:geographyDisplayName(geo),data:state.data,sources,territorial,programs:programTerritories(),selectGeography,indicator:state.indicatorId,theme:state.theme,current:{label:household?.title||metric?.label||"Indicador territorial",value:household?"Leitura por setor ou AP inteira":A.isAvailable(cell)?format(cell.value,metric?.unit):"Sem valor territorial disponível",period:household?"2022":metric?.period,unit:household?.unit||metric?.unit}});
+    $("#module-view").innerHTML=ACU_R85_ASSISTANT.render({integratedCatalog:catalog,integratedSelection:()=>({module:state.module,city_id:state.cityId,geography_id:state.geographyId,comparison_geography_ids:[...state.compareIds],comparison_geographies:state.compareIds.map(id=>availableGeographies().find(g=>g.id===id)).filter(Boolean).map(g=>({id:g.id,name:geographyDisplayName(g),unit_type:g.level})),filters:{theme:state.theme,indicator:state.indicatorId,presentation_measure:state.preferredMeasureMode,comparison_level:state.comparisonGeographyLevel,violence_periods:{...state.violencePeriodByIndicator},school:{...state.schoolFilters},equipment:{...state.equipmentFilters}}}),integratedComparators:()=>state.compareIds.map(id=>availableGeographies().find(g=>g.id===id)).filter(g=>g&&g.id!==state.geographyId&&g.id!==municipal?.id).flatMap(territorialFor),reference_territorial,city:state.cityId,geography:geo,geographyName:geographyDisplayName(geo),data:state.data,sources,territorial,programs:programTerritories(),selectGeography,indicator:state.indicatorId,theme:state.theme,current:{label:household?.title||metric?.label||"Indicador territorial",value:household?"Leitura por setor ou AP inteira":A.isAvailable(cell)?format(cell.value,metric?.unit):"Sem valor territorial disponível",period:household?"2022":metric?.period,unit:household?.unit||metric?.unit}});
     ACU_R85_ASSISTANT.bind();
     window.ACU_R100_SL?.assistantMount(state);
     $$('[data-assistant]').forEach(button=>button.addEventListener("click",()=>runAssistant(button.dataset.assistant)));
@@ -2365,6 +2575,7 @@ const activeLevel=currentGeo()?.level,programContext=["AGENDA_CITY_TERRITORY","A
   }
 
   function renderModule() {
+    if(state.module!=="compare")destroyComparisonLocator();
     state.schoolFilters.wash="";
     const networkBridge={state,geo:currentGeo,categoryLabel:publicEquipmentCategory,equipmentSection:()=>{if(state.mapControlSection!=="equipment")setMapControlSection("equipment");},refresh:refreshPointLayers,panorama:()=>{state.module="panorama";configureSelectors();renderModule();}};R77.connect(networkBridge);window.ACU_R96_FCU?.connect(state,{geographyName:()=>geographyDisplayName(currentGeo()),pointLegend:pointIconLegendHtml,showTheme:()=>{state.module="panorama";state.theme=FCU_THEME;configureSelectors();renderModule();}});
     window.ACU_R98_FCU?.connect(state,{geographyName:()=>geographyDisplayName(currentGeo()),canHover:()=>!state.quickCard?.persistent,hideHover:()=>{if(state.quickCard&&!state.quickCard.persistent)hideQuickCard(state.quickCard.kind);},changed:()=>refreshMapPresentation('fcu_overlay_change')});
@@ -2423,7 +2634,15 @@ const activeLevel=currentGeo()?.level,programContext=["AGENDA_CITY_TERRITORY","A
     const geographies=state.module==="compare"?state.compareIds.map(id=>state.data.geographies.find(item=>item.id===id)).filter(Boolean):state.data.geographies;
     return geographies.map(geo=>{const pair=group?presentationGroupCells(group,geo.id):null,cell=mapDisplayCell(geo.id,activeId),period=selectedViolencePeriod(group?.count_indicator_id||activeId),sourceId=cell?.source_id||period?.source_id||activeMetric?.source_id;return {city:state.data.config.city_name,geography_id:geo.id,geography:geographyDisplayName(geo),geographic_level:geo.level,indicator_id:group?.count_indicator_id||activeId,indicator:group?.label||metric?.label||activeId,selected_measure:group?state.demographicMapMode:"canonical",selected_value:A.isAvailable(cell)?cell.value:"",count:pair&&A.isAvailable(pair.count)?pair.count.value:"",percentage:pair&&A.isAvailable(pair.percentage)?pair.percentage.value:"",rate:pair&&A.isAvailable(pair.rate)?pair.rate.value:"",availability:cell?.status||"SOURCE_NOT_AVAILABLE",unit:activeMetric?.unit||"",period:period?.period_label||activeMetric?.period||"",source:sourceById(sourceId)?.institution||activeMetric?.source||""};});
   }
-  function exportCsv() { const rows=buildExportRows(),header=["city","geography_id","geography","geographic_level","indicator_id","indicator","selected_measure","selected_value","count","percentage","rate","availability","unit","period","source","definition","numerator","denominator","formula","lineage_id","source_ids","source_id","sample_households","sample_cases","universe","estimate_scope","precision"],csv=[header,...rows.map(row=>header.map(key=>row[key]))].map(row=>row.map(value=>`"${String(value??"").replace(/"/g,'""')}"`).join(",")).join("\r\n"); const blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}); const link=document.createElement("a");link.href=URL.createObjectURL(blob);link.download=`acu_${state.cityId}_${presentationMetricId()}.csv`;link.click();URL.revokeObjectURL(link.href); }
+  function exportComparisonReading() {
+    const metric=comparisonIndicator();
+    if(metric)downloadCsv(matrixExportRows(metric),`acu_${state.cityId}_${metric.indicator_id}_comparacao.csv`);
+  }
+  function exportCsv() {
+    if(state.module==="compare")return exportComparisonReading();
+    return downloadCsv(buildExportRows(),`acu_${state.cityId}_${presentationMetricId()}.csv`);
+  }
+  function downloadCsv(rows,filename) { const header=["city","geography_id","geography","geographic_level","indicator_id","indicator","selected_measure","selected_value","count","percentage","rate","availability","unit","period","source","definition","numerator","denominator","formula","lineage_id","source_ids","source_id","sample_households","sample_cases","universe","estimate_scope","precision"],csv=[header,...rows.map(row=>header.map(key=>row[key]))].map(row=>row.map(value=>`"${String(value??"").replace(/"/g,'""')}"`).join(",")).join("\r\n"); const blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}); const link=document.createElement("a");link.href=URL.createObjectURL(blob);link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000); }
   function updateHash() { if(!state.cityId)return; const params=new URLSearchParams({city:state.cityId,territory:state.geographyId,theme:state.theme||"",module:state.module,indicator:state.indicatorId||"",measure:state.demographicMapMode});if(state.fcuOverlay)params.set("fcu_layer","population");if(citywideComparisonEnabled())params.set("comparison",comparisonGeographyLevel());if(state.module==="assistant"&&window.ACU_R85_ASSISTANT)params.set("assistant_tab",ACU_R85_ASSISTANT.activeTab());if(state.module==="assistant"&&window.ACU_R85_ASSISTANT?.syncHash)ACU_R85_ASSISTANT.syncHash(params);else history.replaceState(null,"",`#${params}`); }
   async function restoreHash() { const hashParams=new URLSearchParams(location.hash.slice(1)),queryParams=new URLSearchParams(location.search),params=hashParams.get("city")?hashParams:queryParams; const city=params.get("city"); if(!city||!window.ACU_CITIES.some(item=>item.city_id===city&&item.status==="AVAILABLE"))return; if(!await openCity(city,true))return;state.fcuOverlay=params.get("fcu_layer")==="population"; const territory=params.get("territory"); if(territory&&availableGeographies().some(item=>item.id===territory))state.geographyId=territory;const comparison=params.get("comparison");if(citywideComparisonEnabled()&&citywideComparisonLevels().includes(comparison))state.comparisonGeographyLevel=comparison; const theme=params.get("theme");if(theme&&(theme===FCU_THEME||(theme===HOUSING_THEME&&city!=="sao_luis")||(city==="belem"?BELEM_THEME_GROUPS.some(item=>item.id===theme):["sao_paulo","rio_de_janeiro","manaus",...EXPANSION_CITIES].includes(city)?FOUNDATION_THEME_CONTRACT.some(item=>item.id===theme&&item.id!=="Equipamentos e serviços"):state.data.catalog.some(item=>item.theme===theme))))state.theme=theme; const module=params.get("module");if(moduleMeta[module])state.module=module;if(params.get("indicator"))state.indicatorId=params.get("indicator");if(params.get("measure"))state.preferredMeasureMode=params.get("measure");configureSelectors();updateMapIndicatorButton();renderModule(); }
 

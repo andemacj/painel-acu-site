@@ -4,6 +4,21 @@
   const jobs = new Map(), loaded = new Map();
   const hex = bytes => [...new Uint8Array(bytes)].map(n => n.toString(16).padStart(2, '0')).join('');
   async function digest(bytes) { return hex(await crypto.subtle.digest('SHA-256', bytes)); }
+  async function decodePart(response, part) {
+    if (!part.encoding) return new Uint8Array(await response.arrayBuffer());
+    if (part.encoding !== 'base64-json') throw Error('R79_CHUNK_INTEGRITY');
+    try {
+      const {base64} = await response.json();
+      if (typeof base64 !== 'string') throw Error('Missing base64 payload');
+      if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(base64);
+      const text = atob(base64);
+      const bytes = new Uint8Array(text.length);
+      for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+      return bytes;
+    } catch {
+      throw Error('R79_CHUNK_INTEGRITY');
+    }
+  }
   function register(key, source, parts, expected, prefix, suffix) {
     if (jobs.has(key)) return jobs.get(key);
     const pending = (async () => {
@@ -13,8 +28,8 @@
         if (url.origin !== location.origin) throw Error('R79_CROSS_ORIGIN_ASSET');
         const response = await fetch(url, {credentials:'same-origin', cache:'no-store'});
         if (!response.ok) throw Error('R79_ASSET_HTTP_' + response.status);
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        if (await digest(bytes) !== part.sha256) throw Error('R79_CHUNK_INTEGRITY');
+        const bytes = await decodePart(response, part);
+        if (bytes.length !== part.bytes || await digest(bytes) !== part.sha256) throw Error('R79_CHUNK_INTEGRITY');
         chunks.push(bytes);
       }
       const bytes = new Uint8Array(chunks.reduce((n, b) => n + b.length, 0));

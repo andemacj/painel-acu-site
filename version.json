@@ -1,12 +1,13 @@
 {
   "version": "R79-R2",
-  "revision": "R100",
-  "source_commit": "bc66838ff27aab7aeebc7033c0a7d3506c2141cc",
+  "revision": "R106",
+  "source_commit": "9d6afffdfcb202880f728e912952dfe811ba93b7",
   "source_dirty": false,
-  "source_content_sha256": "c6edef187df570603f46925b063db94eae4c949af5dd0aa7661a129533b5655e",
+  "source_content_sha256": "0676d6720f8af9c04d8ec90f29d993bad171f8eb4200cd27ff08fe7da9af9e6f",
   "distribution": "GitHub Pages; public review",
   "publication_repository": "andemacj/painel-acu-site",
   "base_path": "/painel-acu-site/",
   "institutional_homologation": false,
-  "r64_hold": "PRESERVED"
+  "r64_hold": "PRESERVED",
+  "language_model_connected": false
 }
